@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>Calibrazione Occhi - Opera</title>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-core"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-converter"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/facemesh"></script>
+<style>
+body {
+    margin: 0;
+    background: black;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+    overflow: hidden;
+}
+#tracker {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    background: red;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 1000;
+}
+#calibrazione {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 900;
+}
+#puntoFisso {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    background: yellow;
+    border-radius: 50%;
+    cursor: pointer;
+    z-index: 1000;
+}
+#startMessage {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: none;
+    z-index: 1000;
+}
+</style>
+</head>
+<body>
+
+<div id="calibrazione">
+    <h1>Calibrazione occhi</h1>
+    <p>Guarda i punti gialli e clicca con il mouse quando li fissi.</p>
+</div>
+
+<div id="tracker"></div>
+<div id="puntoFisso"></div>
+<div id="startMessage">
+    <h1>Calibrazione completata!</h1>
+    <p>Inizia l'opera...</p>
+</div>
+
+<video id="video" autoplay playsinline style="display:none;"></video>
+
+<script>
+let model, video, tracker, puntoFisso;
+tracker = document.getElementById("tracker");
+puntoFisso = document.getElementById("puntoFisso");
+video = document.getElementById("video");
+
+// Coordinate calibrazione (valori normalizzati)
+const puntiCalibrazione = [
+    {x:0.2, y:0.2},{x:0.8, y:0.2},
+    {x:0.2, y:0.8},{x:0.8, y:0.8},
+    {x:0.5, y:0.5}
+];
+let puntoIndex = 0;
+
+// Mostra primo punto
+function mostraPunto() {
+    const p = puntiCalibrazione[puntoIndex];
+    puntoFisso.style.left = (p.x*window.innerWidth - 10) + "px";
+    puntoFisso.style.top = (p.y*window.innerHeight - 10) + "px";
+    puntoFisso.style.display = "block";
+}
+
+// Passa al punto successivo al click
+puntoFisso.onclick = () => {
+    puntoIndex++;
+    if(puntoIndex >= puntiCalibrazione.length) {
+        puntoFisso.style.display = "none";
+        document.getElementById("calibrazione").style.display = "none";
+        document.getElementById("startMessage").style.display = "block";
+        startTracking();
+    } else {
+        mostraPunto();
+    }
+};
+
+// Avvia webcam
+async function startWebcam() {
+    video.width = 640;
+    video.height = 480;
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    video.srcObject = stream;
+    await video.play();
+}
+
+// Carica modello FaceMesh
+async function loadModel() {
+    model = await facemesh.load();
+}
+
+// Calcola centro occhi e muove pallino rosso
+async function startTracking() {
+    const loop = async () => {
+        const predictions = await model.estimateFaces(video);
+        if(predictions.length > 0) {
+            const keypoints = predictions[0].scaledMesh;
+            const leftEye = keypoints[33];  // sinistro
+            const rightEye = keypoints[263]; // destro
+            const eyeX = (leftEye[0] + rightEye[0])/2;
+            const eyeY = (leftEye[1] + rightEye[1])/2;
+            tracker.style.left = eyeX + "px";
+            tracker.style.top = eyeY + "px";
+        }
+        requestAnimationFrame(loop);
+    };
+    loop();
+}
+
+// Avvio tutto
+(async () => {
+    await startWebcam();
+    await loadModel();
+    mostraPunto(); // Mostra il primo punto subito
+})();
+</script>
+
+</body>
+</html>
